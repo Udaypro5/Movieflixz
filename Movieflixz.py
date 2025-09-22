@@ -1,53 +1,50 @@
-from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
-from telegram.ext import Updater, CommandHandler, MessageHandler, Filters, CallbackContext
+import requests
 
-# Your bot token
-TOKEN = "7723056166:AAGfhDTgdMYy_zfhXNwtY5w4OR43lSb9U68"
+# ====== CONFIG ======
+BOT_TOKEN = "7723056166:AAGfhDTgdMYy_zfhXNwtY5w4OR43lSb9U68"
+BASE_URL = f"https://api.telegram.org/bot{BOT_TOKEN}"
+UPDATE_OFFSET = None  # keeps track of processed updates
+CHAT_ID = None  # optional: if you want to send messages manually
 
-# Movie database (name: download link)
-MOVIES = {
-    "Inception": "https://example.com/inception",
-    "Interstellar": "https://example.com/interstellar",
-    "Avengers Endgame": "https://example.com/avengers_endgame",
-    "Spider-Man: No Way Home": "https://example.com/spiderman_no_way_home"
-}
+# ====== HELPERS ======
+def get_updates():
+    global UPDATE_OFFSET
+    url = f"{BASE_URL}/getUpdates?timeout=100"
+    if UPDATE_OFFSET:
+        url += f"&offset={UPDATE_OFFSET + 1}"
+    resp = requests.get(url)
+    return resp.json()
 
-# Start command
-def start(update: Update, context: CallbackContext):
-    update.message.reply_text(
-        "🎥 Welcome to MovieFlixzBot!\n\n"
-        "Please join our channel first:\n"
-        "https://t.me/+IazS51piKYA4MTI1\n\n"
-        "Then send me the movie name you want to search for 🍿."
-    )
+def send_message(chat_id, text):
+    url = f"{BASE_URL}/sendMessage"
+    data = {"chat_id": chat_id, "text": text}
+    requests.post(url, data=data)
 
-# Handle messages (movie search)
-def search_movie(update: Update, context: CallbackContext):
-    query = update.message.text.lower()
-    results = []
-    
-    for movie_name, link in MOVIES.items():
-        if query in movie_name.lower():  # simple matching
-            results.append(f"{movie_name}: {link}")
-    
-    if results:
-        reply = "Here are the matching movies:\n\n" + "\n".join(results)
-    else:
-        reply = "❌ Sorry, no matching movies found. Try again!"
-    
-    update.message.reply_text(reply)
+# ====== BOT LOGIC ======
+def handle_updates(updates):
+    global UPDATE_OFFSET
+    for update in updates["result"]:
+        UPDATE_OFFSET = update["update_id"]
+        message = update.get("message")
+        if message:
+            chat_id = message["chat"]["id"]
+            text = message.get("text", "")
 
-# Main function
-def main():
-    updater = Updater(TOKEN)
-    dp = updater.dispatcher
+            # Example commands
+            if text.lower() == "/start":
+                send_message(chat_id, "Welcome to MovieflixzBot! 🍿")
+            elif text.lower() == "/help":
+                send_message(chat_id, "Send a movie name and I will search for it.")
+            else:
+                # Simple echo or "search" simulation
+                send_message(chat_id, f"Searching for: {text} 🎬\n(Not really, demo only)")
 
-    dp.add_handler(CommandHandler("start", start))
-    dp.add_handler(MessageHandler(Filters.text & ~Filters.command, search_movie))
-
-    print("Bot is running...")
-    updater.start_polling()
-    updater.idle()
-
-if __name__ == "__main__":
-    main()
+# ====== MAIN LOOP ======
+print("MovieflixzBot is running...")
+while True:
+    try:
+        updates = get_updates()
+        if "result" in updates and len(updates["result"]) > 0:
+            handle_updates(updates)
+    except Exception as e:
+        print("Error:", e)
